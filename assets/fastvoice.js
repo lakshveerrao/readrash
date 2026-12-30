@@ -33,7 +33,9 @@ function load(){
     const [a, b, v] = await Promise.all([cached(absolute(BASE + PARTS[0]), tick), cached(absolute(BASE + PARTS[1]), tick), cached(absolute(BASE + "vocab-v1.txt"), tick)]);
     vocab = new Set(new TextDecoder().decode(v).split("\n"));
     const url = URL.createObjectURL(new Blob([a, b], { type: "application/gzip" }));
+    try { localStorage.setItem("rr.fastBusy", String((+localStorage.getItem("rr.fastBusy") || 0) + 1)); } catch (e) {}
     model = await window.Vosk.createModel(url, -1);
+    try { localStorage.removeItem("rr.fastBusy"); } catch (e) {}
     Voice.onLoad && Voice.onLoad(1);
     return model;
   })();
@@ -77,6 +79,7 @@ async function startMic(){
 }
 const Fast = {
   oov: () => oov,
+  ready: () => !!model,
   async start(h){ handler = h; wantOn = true; Voice.want = true; Voice._set("starting");
     try { await load(); await startMic(); newRecognizer(); if (!wantOn) return; Voice.live = true; Voice._set("listening"); handler && handler({ reset: true }); }
     catch (e) { if (Voice.status === "starting") Voice._set("offline"); } },

@@ -10,6 +10,7 @@ const VOICE_OK = !!SR && !IN_VIEWER;
 const FAST_OK = !IN_VIEWER && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.WebAssembly && window.Worker && (window.AudioContext || window.webkitAudioContext));
 
 const LEAGUES = {
+  little: { name:"Little riders", paces:[20,24,28], demo:34, blurb:"Picture words, ages 4 to 6" },
   rookie: { name:"Rookie", paces:[34,42,50],  demo:70,  blurb:"Short words, friendly rivals" },
   pro:    { name:"Pro",    paces:[60,72,84],  demo:106, blurb:"Longer lines, faster riders" },
   legend: { name:"Legend", paces:[90,104,118],demo:140, blurb:"Big words, no mercy" }
@@ -153,10 +154,25 @@ const Voice = {
   },
   /* Fast voice: same calls, handled by assets/fastvoice.js (loaded the first time it's switched on) */
   fast:false, _loadSubs:[], onLoad(p){ this._loadSubs.forEach(f=>{ try{ f(p); }catch(e){} }); },
-  setFast(on,keep=true){ this.fast=!!on&&FAST_OK; this.ok=this.fast||VOICE_OK; if(keep) try{ localStorage.setItem("rr.fastVoice",JSON.stringify(this.fast)); }catch(e){} if(this.fast) this._fastLib(); return this.fast; },
-  _fastLib(){ if(window.RRFast) return Promise.resolve(window.RRFast); if(!this._fl) this._fl=new Promise((ok,no)=>{ const s=document.createElement("script"); s.src="assets/fastvoice.js?v=20261026a"; s.onload=()=>ok(window.RRFast); s.onerror=no; document.head.appendChild(s); }); return this._fl; },
+  /* mode: "auto" (default) | "fast" | "chrome". Auto: Fast voice once its model is ready on this device, Chrome's voice
+     while it downloads, Fast voice straight away where Chrome's voice doesn't exist (iPhone, Firefox). */
+  mode:"auto",
+  setFast(on,keep=true){ this.mode=on?"fast":"chrome"; this.fast=!!on&&FAST_OK; this.ok=this.fast||VOICE_OK; if(keep) try{ localStorage.setItem("rr.fastVoice",JSON.stringify(this.fast)); }catch(e){} if(this.fast) this._fastLib(); return this.fast; },
+  autoOn(){ return this.mode==="auto"&&FAST_OK; },
+  fastReady(){ return !!(window.RRFast&&window.RRFast.ready&&window.RRFast.ready()); },
+  // pick the engine for the race that's starting (called from start)
+  _pick(){ if(this.mode!=="auto") return; this.fast=FAST_OK&&(this.fastReady()||!VOICE_OK); this.ok=this.fast||VOICE_OK; },
+  // start the one-time download quietly in the background, unless the connection or the phone is too small for it
+  warm(){ if(!this.autoOn()||this._warmed) return; this._warmed=true;
+    const c=navigator.connection||{}, slow=c.saveData||/(^|-)2g$/.test(c.effectiveType||""), small=navigator.deviceMemory&&navigator.deviceMemory<2;
+    let busy=0; try{ busy=+localStorage.getItem("rr.fastBusy")||0; }catch(e){}
+    if(busy>=2&&VOICE_OK){ try{ localStorage.setItem("rr.fastVoice","false"); }catch(e){} this.mode="chrome"; return; } // the model never finished loading twice in a row (likely too heavy for this phone): stay on Chrome's voice
+    if((slow||small)&&VOICE_OK) return;
+    const go=()=>this._fastLib().then(F=>F.load()).catch(()=>{});
+    (window.requestIdleCallback||(f=>setTimeout(f,1200)))(go,{timeout:2500}); },
+  _fastLib(){ if(window.RRFast) return Promise.resolve(window.RRFast); if(!this._fl) this._fl=new Promise((ok,no)=>{ const s=document.createElement("script"); s.src="assets/fastvoice.js?v=20261230a"; s.onload=()=>ok(window.RRFast); s.onerror=no; document.head.appendChild(s); }); return this._fl; },
   _viaFast(fn){ if(!this.fast) return false; if(this.rec&&this.live){ try{ this.rec.abort(); }catch(e){} } this._fastLib().then(F=>fn(F)).catch(()=>this._set("offline")); return true; },
-  start(handler){ if(this._viaFast(F=>F.start(handler))) return; if(!this.ok) return; this.handler=handler; this.want=true; this._watch(); this._install();
+  start(handler){ this._pick(); if(this._viaFast(F=>F.start(handler))) return; if(!this.ok) return; this.handler=handler; this.want=true; this._watch(); this._install();
     if(this.local&&!this.localBad&&this.rec&&!this.rec._local){ this._new(); this.live=false; this.starting=false; }
     if(this.live){ handler({reset:true}); return; }
     if(this.status!=="blocked") this._set("starting"); this._kick(); },
@@ -166,7 +182,8 @@ const Voice = {
   stop(){ if(this.fast&&window.RRFast) window.RRFast.stop(); this.want=false; clearTimeout(this.timer); if(this.rec){ try{ this.rec.stop(); }catch(e){} } }
 };
 if(VOICE_OK) Voice.probe();
-try{ if(JSON.parse(localStorage.getItem("rr.fastVoice")||"false")) Voice.setFast(true); }catch(e){}
+try{ const v=localStorage.getItem("rr.fastVoice"); if(v!==null) Voice.setFast(JSON.parse(v),false); }catch(e){}
+if(Voice.mode==="auto"&&FAST_OK&&!VOICE_OK){ Voice.fast=true; Voice.ok=true; }
 
 
 /* mic status on screen: label, error text, a Restart button, and the little dot/chip in the race toolbar */
@@ -633,12 +650,35 @@ const PACKS={
     rookie:"Goa Pune Agra Ooty Puri Delhi Surat Kota Patna Leh Diu Mumbai Kochi Mysore Shimla Manali Ranchi Indore Bhopal Nagpur Jaipur Kanpur Assam Bihar Kerala Punjab Sikkim Ganga Yamuna Tamil Konkan Kashmir Ajmer Hampi Alwar Bundi Karnal Rohtak Panipat Bhuj",
     pro:"Chennai Kolkata Lucknow Amritsar Udaipur Jodhpur Jaisalmer Bikaner Mangalore Madurai Nashik Rajkot Gwalior Raipur Dehradun Rishikesh Haridwar Darjeeling Gangtok Shillong Guwahati Srinagar Ladakh Gujarat Odisha Tripura Manipur Mizoram Nagaland Haryana Himalaya Malabar Deccan Narmada Godavari Kaveri Krishna Varanasi",
     legend:"Hyderabad Ahmedabad Bengaluru Visakhapatnam Thiruvananthapuram Puducherry Bhubaneswar Coimbatore Vijayawada Aurangabad Chandigarh Gandhinagar Jamshedpur Meghalaya Uttarakhand Chhattisgarh Maharashtra Karnataka Telangana Rajasthan Jharkhand Arunachal Lakshadweep Andaman Kanyakumari Rameswaram Mahabalipuram Kurukshetra Brahmaputra Sundarbans Kaziranga Ernakulam Tirunelveli"},
+  dinos:{name:"Dinosaurs",tag:"Stomp through time",
+    rookie:"dino egg claw tail bone fang horn roar stomp nest rock fern swamp lava cave tooth spike scale wing beak jaw leg foot run hunt herd big huge king dig mud tar ash ice age neck back hide fight chomp crash smash bite",
+    pro:"raptor fossil dinosaur predator skeleton volcano meteor jungle hatchling triassic jurassic carnivore herbivore armour crest frill claws scales feather roaring stomping thunder ancient extinct museum digger hammer canyon desert lagoon glacier mammoth crocodile turtle beetle dragonfly asteroid footprint giant monster",
+    legend:"tyrannosaurus triceratops stegosaurus brachiosaurus velociraptor diplodocus ankylosaurus spinosaurus parasaurolophus iguanodon allosaurus archaeopteryx pteranodon plesiosaurus mosasaurus megalodon cretaceous palaeontologist excavation sedimentary prehistoric herbivorous carnivorous paleontology ichthyosaur compsognathus gallimimus oviraptor apatosaurus carnotaurus"},
+  sea:{name:"Sea",tag:"Dive with the dolphins",
+    rookie:"sea wave fish crab reef sand ship boat sail shell pearl kelp tide surf swim dive fin gill eel ray seal cod tuna squid clam salt foam deep blue bay cove dock net hook buoy mast oar raft gull sub isle",
+    pro:"dolphin octopus jellyfish seahorse starfish lobster oyster coral current harbour lighthouse anchor captain sailor pirate treasure island lagoon shipwreck submarine whirlpool seaweed plankton turtle penguin walrus pelican albatross barnacle mermaid compass voyage breeze tsunami trident snorkel goggles flipper surfboard",
+    legend:"hammerhead barracuda swordfish narwhal manatee cuttlefish anemone nautilus crustacean archipelago peninsula mangrove estuary bioluminescent hydrothermal continental leviathan expedition navigation oceanographer catamaran schooner galleon kraken stingray whitecap undertow riptide sandbank coastline phytoplankton aquarium"},
+  build:{name:"Build",tag:"Blocks, bricks and tools",
+    rookie:"block brick stone wood plank door wall roof tower bridge axe saw nail rope glass lamp torch chest key gate path road sand dirt clay coal iron gold gem tool pick spade bed table chair fence ladder stair craft build mine",
+    pro:"hammer shovel pickaxe lantern furnace cobble timber staircase window chimney castle fortress village workshop crafting mineral diamond emerald quartz copper bronze crystal tunnel cavern bucket anvil lever button carpet pillow cabinet garden harvest blueprint scaffold marble granite trapdoor",
+    legend:"architecture construction engineering foundation skyscraper suspension excavator bulldozer wheelbarrow blacksmith carpentry masonry obsidian sandstone terracotta stalactite stalagmite amethyst cathedral observatory aqueduct battlement drawbridge portcullis greenhouse windmill waterwheel enchanted fortification"},
   colours:{name:"Colours",tag:"Shapes and shades",
     rookie:"red blue pink gold grey black white green brown tan teal navy lime rose ruby jade mint plum rust sand snow cream peach coral amber ivory olive lilac dot line ring cube cone star oval kite heart arrow box",
     pro:"orange yellow purple violet silver maroon indigo crimson scarlet copper bronze khaki beige saffron emerald charcoal lavender circle square oblong sphere prism spiral crescent diamond pyramid triangle rainbow golden sapphire topaz pearl magenta cobalt mustard",
     legend:"turquoise vermilion chartreuse aquamarine burgundy periwinkle tangerine fuchsia ultramarine cerulean mahogany magnolia champagne terracotta cylinder hexagon pentagon octagon parallelogram trapezium rhombus rectangle hemisphere semicircle quadrilateral tetrahedron ellipse polygon heptagon decagon cuboid crimson"}
 };
 for(const k in PACKS) for(const lg of ["rookie","pro","legend"]) PACKS[k][lg]=PACKS[k][lg].split(" ");
+/* Daily Ride: one pack and one word order a day, the same for every rider (the day turns over at midnight India time) */
+function dayKey(t=Date.now()){ const d=new Date(t+5.5*3600e3); return d.getUTCFullYear()*10000+(d.getUTCMonth()+1)*100+d.getUTCDate(); }
+function dailyPack(k=dayKey()){ const ks=Object.keys(PACKS), y=Math.floor(k/10000), m=Math.floor(k/100)%100, d=k%100; const n=Math.round(Date.UTC(y,m-1,d)/864e5); return ks[((n*5)%ks.length+ks.length)%ks.length]; }
+/* Little riders (ages 4 to 6): short words you can see. Each word comes with its picture, one at a time. */
+const LITTLE={
+  animals:{name:"Animals",pic:"🐶",words:"cat:🐱 dog:🐶 cow:🐮 pig:🐷 hen:🐔 fox:🦊 owl:🦉 bee:🐝 ant:🐜 duck:🦆 goat:🐐 lion:🦁 bear:🐻 frog:🐸 fish:🐟 crab:🦀 wolf:🐺 bat:🦇 mouse:🐭 horse:🐴 tiger:🐯 zebra:🦓 snake:🐍 shark:🦈 whale:🐳 panda:🐼 monkey:🐵 rabbit:🐰 bird:🐦 sheep:🐑"},
+  food:{name:"Food",pic:"🍎",words:"egg:🥚 pie:🥧 cake:🍰 corn:🌽 milk:🥛 rice:🍚 nut:🥜 tea:🍵 apple:🍎 mango:🥭 grape:🍇 lemon:🍋 peach:🍑 pear:🍐 bread:🍞 honey:🍯 pizza:🍕 candy:🍬 cherry:🍒 banana:🍌 carrot:🥕 cookie:🍪 cheese:🧀 soup:🍲 melon:🍈 kiwi:🥝 jam:🍓 bun:🍔 ice:🧊 chips:🍟"},
+  things:{name:"Things",pic:"🚗",words:"sun:☀️ moon:🌙 star:⭐ car:🚗 bus:🚌 bike:🚲 boat:⛵ ball:⚽ hat:🎩 key:🔑 bell:🔔 book:📖 tree:🌳 rain:🌧️ snow:❄️ fire:🔥 house:🏠 kite:🪁 drum:🥁 gift:🎁 cup:☕ bed:🛏️ shoe:👟 sock:🧦 box:📦 pen:🖊️ door:🚪 clock:⏰ train:🚆 rocket:🚀"}
+};
+const LITTLE_N=12;
+for(const k in LITTLE) LITTLE[k].words=LITTLE[k].words.split(" ").map(x=>{ const i=x.indexOf(":"); return [x.slice(0,i),x.slice(i+1)]; });
 
 /* Redline: a straight, flat drag strip with walls, a start tree and distance boards */
 function buildDragRoad(drawN){
@@ -675,10 +715,10 @@ function create(o){
   let riders=[], obstacles=[], skyOff=0, lastSwipeIdx=-9, lastSwipeT=-9999, tilt=0, shakeAmt=0, parts=[], bursts=[];
   let W=900,H=450,HY=180,CX=450,dpr=1,skyC=null,vignC=null;
   const listeners={};
-  const emit=(k,v)=>{ (listeners[k]||[]).forEach(f=>f(v)); };
+  const emit=(k,v)=>{ if(k==="finish"&&v&&!v.stopped&&!autopilot&&!little&&!v.rescue) Missed.add(v.trouble); (listeners[k]||[]).forEach(f=>f(v)); };
 
   /* ---------- Rash GP: word lanes + a pack that fights back ---------- */
-  const gp=o.mode==="gp", redline=o.mode==="redline";
+  const gp=o.mode==="gp", redline=o.mode==="redline", little=!!o.little; let muteUntil=0, rlPics=[];
   /* ---------- Redline: read a pack of words like a rap; every word kicks the throttle ---------- */
   // speed follows your reading rate over the last couple of seconds (not each word as Chrome delivers it), so its
   // half-second recognition gaps and 2-3 word bursts don't make the bike stall and lurch. KICK/DECAY only move the rev needle.
@@ -1095,19 +1135,21 @@ function create(o){
   }
 
   /* ---------- Redline ---------- */
-  function loadRL(pack,lg,seed,ghost){
-    rl.pack=PACKS[pack]?pack:"animals"; league=LEAGUES[lg]?lg:"pro"; apWpm=LEAGUES[league].demo*1.35;
+  function loadRL(pack,lg,seed,ghost,custom){
+    if(little){ rl.pack=LITTLE[pack]?pack:"animals"; league="little"; apWpm=LEAGUES.little.demo; }
+    else { rl.pack=PACKS[pack]?pack:"animals"; league=LEAGUES[lg]&&lg!=="little"?lg:"pro"; apWpm=LEAGUES[league].demo*1.35; }
     rl.seed=String(seed||Math.random().toString(36).slice(2,10)).replace(/[^a-z0-9]/g,"").slice(0,16)||"x";
     const R=seeded("rl:"+rl.pack+":"+league+":"+rl.seed), sh=a=>{ a=a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(R()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
-    const src=PACKS[rl.pack][league]; let list=[];
+    const src=Array.isArray(custom)&&custom.length?custom.slice(0,60):little?LITTLE[rl.pack].words.map(x=>x[0]):PACKS[rl.pack][league]; let list=[];
     // one full pack before any word comes round again, and never a repeat within 20 words
     while(list.length<140){ const b=sh(src); for(let i=0;i<b.length;i++){ const back=list.slice(-20); if(back.includes(b[i])){ const j=b.findIndex((w,k)=>k>i&&!back.includes(w)); if(j>0) [b[i],b[j]]=[b[j],b[i]]; } list.push(b[i]); } }
-    words=list.slice(0,140); keys=words.map(norm); if(!attract) Voice.setPhrases(words.slice(0,100)); status=words.map(()=>"todo"); trouble=new Set(); acts=new Array(words.length).fill(null);
+    words=list.slice(0,little?LITTLE_N:140); keys=words.map(norm); if(little){ const m=new Map(LITTLE[rl.pack].words); rlPics=words.map(w=>m.get(w)||""); } if(!attract) Voice.setPhrases(words.slice(0,100)); status=words.map(()=>"todo"); trouble=new Set(); acts=new Array(words.length).fill(null);
     idx=0; fails=0; readT=[]; correctCount=0; attemptCount=0; streak=0; finishT=null; lights=0; obstacles=[]; parts=[]; bursts=[]; shakeAmt=0; skyOff=0;
     VREF=RACE_LEN*(300/3.6)/RL.D; HUD0=START_Z; HUDLEN=RACE_LEN; FINZ=FINISH_Z;
     segs=buildDragRoad(DRAW);
     Object.assign(P,{z:START_Z,target:START_Z,v:0,x:-.42,vx:0,lean:0,state:"ride",until:0,boostUntil:0,swipeT:-9999,copUntil:0});
     Object.assign(rl,{dist:0,v:0,p:0,gear:1,rpm:0,top:0,shiftT:-9999,launch:null,first:null,trace:[],traceT:0,miss:0,boost:0,hits:[]});
+    rl.custom=!!(Array.isArray(custom)&&custom.length);
     rl.ghost=ghost&&Array.isArray(ghost.trace)&&ghost.trace.length>2?ghost:null;
     riders=rl.ghost?[{name:String(rl.ghost.name||"GHOST").toUpperCase().slice(0,16),x:.42,lane:.42,z:START_Z,jacket:"#7ff0ff",helmet:"#e8fbff",paint:"#2aa7c0",accent:"#7ff0ff",skin:["teal",-10,1.15],ghostly:true,knockT:-99999,knockDir:1,bound:-1,finishT:null,sp:0}]:[];
     rl.ghostRider=riders[0]||null;
@@ -1121,8 +1163,19 @@ function create(o){
     if(streak%12===0){ rl.boost=now+1600; P.boostUntil=now+1600; shakeAmt=5; pop("NITRO!",650,"go"); Sound.tone(220,.45,"sawtooth",.05,500); }
     if(autopilot) Sound.tone(260+rl.rpm*420,.045,"square",.022,90);
   }
+  function littleJudge(h,next,final){
+    if(phase!=="race"||idx>=words.length) return 0;
+    if(!h||FILLER.has(h)||performance.now()<muteUntil) return 1;    // the game's own "hear it" voice doesn't count
+    const w=keys[idx];
+    if(isMatch(h,w)){ rlHit(); return 1; }
+    if(next&&sim(h+next,w)>=.75){ rlHit(); return 2; }
+    if(idx>0&&sim(h,keys[idx-1])>=.8) return 1;
+    if(!final) return 0;
+    attemptCount++; fails++; trouble.add(idx); shakeWord(idx); pop(fails>=2?"LISTEN!":"TRY AGAIN!",520,"small"); Sound.tone(330,.12,"triangle",.04,60);
+    return 1; }
   function rlSkip(){ rl.miss++; advance(true); }
   function rlJudge(h,next,final,last){
+    if(little) return littleJudge(h,next,final);
     if(phase!=="race"||idx>=words.length) return 0;
     if(!h||FILLER.has(h)) return 1;
     const w=keys[idx];
@@ -1150,8 +1203,11 @@ function create(o){
       // bike sag every time it goes quiet for a moment. Only a real stop (1.2s with no new word) lets the speed drop.
       const lastHit=rl.hits.length?rl.hits[rl.hits.length-1]:null, end=lastHit!=null&&now-lastHit<1200?Math.min(now,lastHit+350):now;
       const win=rl.first==null?RL.WIN:Math.max(.6,Math.min(RL.WIN,(end-rl.first)/1000+.35)), rate=rl.hits.filter(t=>t>=end-win*1000&&t<=end).length/win;
-      const tv=Math.min(320,RL.K*rate*(rl.boost>now?1.3:1)); rl.v=Math.max(0,rl.v+(tv-rl.v)*Math.min(1,dt*(tv>rl.v?RL.UP:RL.DOWN)));
-      rl.dist+=rl.v/3.6*dt; rl.top=Math.max(rl.top,rl.v);
+      if(little){ // every word read zooms the bike one stretch on, then it waits for the next word: no speed to keep up
+        const tgt=RL.D*idx/words.length, gap=tgt-rl.dist, tv=gap>.3?Math.max(60,Math.min(rl.boost>now?240:200,gap*3.4)):0;
+        rl.v=Math.max(0,rl.v+(tv-rl.v)*Math.min(1,dt*(tv>rl.v?5:3))); rl.dist=Math.min(tgt,rl.dist+rl.v/3.6*dt); if(gap<=.3&&idx>=words.length) rl.dist=RL.D; }
+      else { const tv=Math.min(320,RL.K*rate*(rl.boost>now?1.3:1)); rl.v=Math.max(0,rl.v+(tv-rl.v)*Math.min(1,dt*(tv>rl.v?RL.UP:RL.DOWN)));
+      rl.dist+=rl.v/3.6*dt; } rl.top=Math.max(rl.top,rl.v);
       while(now>=rl.traceT){ rl.trace.push(Math.round(rl.dist*10)); rl.traceT+=100; }
       if(rl.dist>=RL.D&&finishT==null){ finishT=now; finish(false); }
       setText("timeChip",(now/1000).toFixed(1)+"s"); const mins=now/60000; setText("wpmChip",(mins>.05?Math.round(correctCount/mins):0)+" wpm");
@@ -1172,7 +1228,7 @@ function create(o){
   // so two or three lines are always waiting below and fast readers never have to stop for the screen
   let tickTrack=null;
   function renderTicker(){ const t=$u("ticker"); if(!t) return; t.innerHTML=""; spans=[]; tickTrack=null;
-    if(phase!=="race"){ const v=document.createElement("div"); v.className="tk-veil"; v.textContent=PACKS[rl.pack].name+" · words appear on GO"; t.appendChild(v); return; }
+    if(phase!=="race"){ const v=document.createElement("div"); v.className="tk-veil"; v.textContent=(little?LITTLE:PACKS)[rl.pack].name+" · words appear on GO"; t.appendChild(v); return; }
     const tr=document.createElement("div"); tr.className="tk-track"; t.appendChild(tr); tickTrack=tr; tickY=-1;
     words.forEach(w=>{ const s=document.createElement("span"); s.className="w"; s.textContent=w; spans.push(s); tr.appendChild(s); }); paintWords(); }
   let tickY=-1;
@@ -1249,7 +1305,7 @@ function create(o){
     if(redline){ const tot=Math.round(finishT??now), secs=tot/1000;
       const res={mode:"redline",chk:{finals:Voice.finals,silent:Voice.silent,gaps:[],auto:autopilot},stopped:!!stopped,pack:rl.pack,league,seed:rl.seed,timeMs:tot,top:Math.round(rl.top),
         correct:correctCount,missed:rl.miss,attempts:attemptCount,words:idx,wpm:Math.round(correctCount/(secs/60)||0),acc:attemptCount?Math.round(correctCount/attemptCount*100):0,
-        launch:rl.launch,trace:rl.trace.slice(),trouble:[...new Set(words.filter((w,i)=>trouble.has(i)))].slice(0,12),
+        launch:rl.launch,rescue:rl.custom,read:words.slice(0,idx).filter((w,i)=>status[i]==="ok"&&!trouble.has(i)),trace:rl.trace.slice(),trouble:[...new Set(words.filter((w,i)=>trouble.has(i)))].slice(0,12),
         ghost:rl.ghost?{name:rl.ghost.name,ms:rl.ghost.ms,beat:finishT!=null&&tot<rl.ghost.ms}:null};
       if(!stopped) [523,659,784,1046].forEach((f,i)=>setTimeout(()=>Sound.tone(f,.18,"square",.06),i*110));
       setTimeout(()=>Sound.engineOff(),1500); emit("finish",res); return; }
@@ -1695,7 +1751,7 @@ function create(o){
   if(attract){ lights=4; go(); }
 
   return {
-    load:(lg,ri)=>{ o.text=null; o.ghost=null; load(lg,ri); }, loadText, loadGP, loadRL, rlInfo:()=>({idx,top:Math.round(rl.top)}), countdown, finish:()=>{ finishT=null; finish(true); },
+    load:(lg,ri)=>{ o.text=null; o.ghost=null; load(lg,ri); }, loadText, loadGP, loadRL, rlInfo:()=>({idx,top:Math.round(rl.top),fails,phase,dist:rl.dist,v:rl.v,n:words.length,word:words[idx]||"",pic:rlPics[idx]||"",next:words[idx+1]||"",nextPic:rlPics[idx+1]||""}), rlWords:()=>words.slice(), mute:ms=>{ muteUntil=Math.max(muteUntil,performance.now()+ms); }, countdown, finish:()=>{ finishT=null; finish(true); },
     listen:()=>{ Sound.setQuiet(true); Voice.use(voiceHandler); }, voiceHandler,
     setAutopilot:(on,wpm)=>{ autopilot=on; if(wpm) apWpm=wpm; if(on) Sound.setQuiet(false); },
     on:(k,f)=>{ (listeners[k]=listeners[k]||[]).push(f); },
@@ -1892,10 +1948,13 @@ function mountExtras(o){ const $=id=>document.getElementById(id), isDemo=o.isDem
   if(!Recorder.ok()) $("recTog").closest(".ex").hidden=true;
   const ft=$("fastTog"), fm=$("fastMsg");
   if(ft){ if(!FAST_OK) ft.closest(".ex").hidden=true;
-    const pf=()=>ft.setAttribute("aria-checked",String(Voice.fast)); pf();
-    Voice._loadSubs.push(p=>{ if(fm) fm.textContent=p<1?`Downloading… ${Math.round(p*100)}%`:"Ready. Runs on your device."; });
-    ft.onclick=()=>{ Voice.setFast(!Voice.fast,!o.onFast); pf(); if(o.onFast) o.onFast(Voice.fast); if(fm) fm.textContent=Voice.fast?"Downloading…":"Hears you faster. Runs on your device. One-time 41 MB download.";
+    const on=()=>Voice.fast||Voice.autoOn(), pf=()=>ft.setAttribute("aria-checked",String(on())); pf();
+    const idle=()=>Voice.fastReady()?"On: hears you instantly. Runs on your device.":Voice.autoOn()?"Getting ready in the background. Until then, Chrome's voice.":on()?"Downloading once…":"Off. Uses Chrome's voice.";
+    if(fm) fm.textContent=idle();
+    Voice._loadSubs.push(p=>{ if(fm) fm.textContent=p<1?`Downloading once… ${Math.round(p*100)}%`:"On: hears you instantly. Runs on your device."; });
+    ft.onclick=()=>{ Voice.setFast(!on(),!o.onFast); pf(); if(o.onFast) o.onFast(Voice.fast); if(fm) fm.textContent=idle();
       if(Voice.fast) Voice._fastLib().then(F=>F.load()).catch(()=>{ if(fm) fm.textContent="Couldn't download. Check your internet."; }); }; }
+  Voice.warm();
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||IN_VIEWER) $("camPick").closest(".ex").hidden=true;
   const paint=()=>{ $("camPick").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.c===camMode))); $("recTog").setAttribute("aria-checked",String(recOn)); };
   $("camPick").querySelectorAll("button").forEach(b=>b.onclick=()=>{ camMode=b.dataset.c; Store.set("faceCam",camMode); paint(); if(camMode==="off"){ FaceCam.stop(); $("faceCam").hidden=true; } });
@@ -1918,7 +1977,22 @@ function mountExtras(o){ const $=id=>document.getElementById(id), isDemo=o.isDem
       clip.then(b=>{ if(!b||!b.size){ $("clipBox").hidden=true; return; } $("clipHead").textContent=`Your race video is ready (${Math.max(1,Math.round(b.size/1e6))} MB)`; $("clipBtn").disabled=false; $("clipShare").hidden=!Recorder.canShare(); }); },
     get on(){ return camMode!=="off"; } }; }
 
-window.ReadRash = { create, FAST_OK, PACKS, CIRCUITS, PAINTS, PAINT_RP, applyPaint, Voice, bindMic, mountExtras, FaceCam, Recorder, drawVisor, ev, shareCard, Rider, LADDER, levelOf, rpPanel, raceLink, shareRace, esc, Sound, LEAGUES, RACES, ADJ, NOUN, randomName, VOICE_OK, IN_VIEWER, Store, stars, saveStars, nickname, norm, sim, ord,
+/* tricky words: every word a rider stumbled on, kept on this device for a Rescue Run (newest first, up to 40) */
+const TINY=new Set("the and they them then than that this with was were are you your for but not she her his him its our out who has had have from into".split(" "));
+const Missed={ list(){ const m=Store.get("tricky",[]); return Array.isArray(m)?m.filter(x=>Array.isArray(x)&&typeof x[0]==="string"):[]; },
+  add(ws){ if(!Array.isArray(ws)||!ws.length) return; let m=this.list(); for(const raw of ws){ const w=String(raw).replace(/[^A-Za-z'’-]/g,""); if(w.length<3||TINY.has(w.toLowerCase())) continue; const i=m.findIndex(x=>x[0].toLowerCase()===w.toLowerCase()); const n=i>=0?m[i][1]+1:1; if(i>=0) m.splice(i,1); m.unshift([w,n]); } Store.set("tricky",m.slice(0,40)); },
+  // read right twice in one Rescue Run and a word is rescued: off the list
+  rescue(ws){ const c={}; for(const w of ws||[]){ const k=String(w).toLowerCase(); c[k]=(c[k]||0)+1; } const m=this.list().filter(x=>(c[x[0].toLowerCase()]||0)<2); Store.set("tricky",m); return m; },
+  words(){ return this.list().map(x=>x[0]); } };
+/* end of a race: where to ride next (Rescue Run, today's Daily Ride) and, for kids who came from formykid.org, where to leave a heart */
+function endNudge(el,o={}){ if(!el) return; const n=Missed.words().length, out=[];
+  if(o.rescue!==false&&n>=4) out.push(`<a class="btn sm ghost" href="redline.html?rescue=1">🛟 Rescue Run: your ${n} tricky words</a>`);
+  if(o.daily!==false) out.push(`<a class="btn sm ghost" href="redline.html?daily=1">🗓️ Today's Daily Ride</a>`);
+  if(Store.get("fmk",false)) out.push(`<a class="fmk" href="https://formykid.org/#pick-readrash" target="_blank" rel="noopener">❤️ Loving ReadRash? Give it a heart on For my kid</a>`);
+  el.innerHTML=out.join(""); el.hidden=!out.length; }
+// kids arriving from formykid.org: remembered so the finish screens can say where to leave a heart
+try{ if(document.referrer&&/(^|\.)formykid\.org$/.test(new URL(document.referrer).hostname)&&!IN_VIEWER){ Store.set("fmk",true); ev("from_fmk"); } }catch(e){}
+window.ReadRash = { create, FAST_OK, PACKS, LITTLE, Missed, endNudge, dayKey, dailyPack, CIRCUITS, PAINTS, PAINT_RP, applyPaint, Voice, bindMic, mountExtras, FaceCam, Recorder, drawVisor, ev, shareCard, Rider, LADDER, levelOf, rpPanel, raceLink, shareRace, esc, Sound, LEAGUES, RACES, ADJ, NOUN, randomName, VOICE_OK, IN_VIEWER, Store, stars, saveStars, nickname, norm, sim, ord,
   paintRider:(c,w,f,o)=>{ preloadRiders(); paintRider(c,w,f,o); },
   paintSprite(canvas,t,opt={}){ const g=canvas.getContext("2d"), h=canvas.height; g.clearRect(0,0,canvas.width,canvas.height); const list=t==="bike"?[bikeOnly(opt.rider||ME),riderOnly(opt.rider||ME)]:[getSprite(t,opt)]; for(const S of list){ const w=h*S.aspect; g.drawImage(S.c,(canvas.width-w)/2,0,w,h); } } };
 })();

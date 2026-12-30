@@ -127,7 +127,7 @@ export function checkPassage(raw) {
   return { text: t, bad: [...bad], words: toks.length };
 }
 /* Redline: keep the pack names in sync with PACKS in assets/game.js */
-export const RL_PACKS = new Set(["animals", "food", "sport", "space", "india", "colours"]);
+export const RL_PACKS = new Set(["animals", "food", "sport", "space", "india", "colours", "dinos", "sea", "build"]);
 export function checkRedline(b) {
   const { timeMs, correct, top, trace } = b || {};
   if (!Number.isInteger(timeMs) || timeMs < 7000 || timeMs > 10 * 60 * 1000) return "Time out of range";

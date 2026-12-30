@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Little riders · ReadRash</title>
+<meta name="description" content="ReadRash for ages 4 to 6: see the picture, read the word out loud, and your bike zooms. No losing, no clock.">
+<link rel="canonical" href="https://readrash.com/little.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="ReadRash">
+<meta property="og:title" content="Little riders · ReadRash">
+<meta property="og:description" content="See the picture. Read the word. Zoom! A reading bike race for ages 4 to 6.">
+<meta property="og:url" content="https://readrash.com/little.html">
+<meta property="og:image" content="https://readrash.com/assets/og/og-home.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#121016">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="assets/site.css?v=20261230a">
+<link rel="stylesheet" href="assets/game.css?v=20261230a">
+<style>
+.stage{background:#9fd6f4}
+.stage canvas{height:clamp(160px,min(34vh,52vw),330px)}
+.stage .pop{align-items:flex-start;padding-top:6%;font-size:clamp(30px,6vw,60px)}
+/* the word card: one big picture, one big word */
+.lcard{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:clamp(10px,3vw,28px);background:#fff;border:4px solid var(--ink);border-radius:22px;padding:clamp(10px,2.4vw,20px) clamp(14px,3vw,28px);box-shadow:0 6px 0 var(--ink)}
+.lpic{font-size:clamp(64px,13vw,120px);line-height:1;filter:drop-shadow(0 4px 0 rgba(0,0,0,.12))}
+.lword{--k:1;font-family:var(--read);font-weight:800;font-size:calc(clamp(52px,11vw,104px) * var(--k));line-height:1;color:var(--ink);letter-spacing:.02em;text-align:center;min-width:0}
+.lword.wait{font-family:var(--display);font-style:italic;font-weight:400;font-size:clamp(28px,5vw,44px);color:#8a8294}
+.hear{font:inherit;cursor:pointer;border:4px solid var(--ink);background:var(--sun);border-radius:999px;width:clamp(64px,11vw,92px);height:clamp(64px,11vw,92px);font-size:clamp(28px,5vw,40px);box-shadow:0 4px 0 var(--ink);display:flex;align-items:center;justify-content:center}
+.hear:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
+.hear[disabled]{opacity:.35}
+.lcard.zoom .lpic,.lcard.zoom .lword{animation:zoomIn .38s cubic-bezier(.2,1.6,.4,1)}
+@keyframes zoomIn{from{transform:scale(.4);opacity:0}to{transform:none;opacity:1}}
+.lcard.nope .lword{animation:wob .4s}
+@keyframes wob{25%{transform:translateX(-10px)}50%{transform:translateX(9px)}75%{transform:translateX(-5px)}}
+.dots{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:12px}
+.dots i{width:clamp(16px,3vw,22px);height:clamp(16px,3vw,22px);border-radius:50%;background:#e5ded2;border:3px solid var(--ink)}
+.dots i.on{background:#ff6a1a}
+.dots i.cur{background:var(--sun)}
+@media (max-width:640px){.lcard{gap:8px;padding:10px 12px}.lpic{font-size:56px}.lword{font-size:calc(58px * var(--k))}.hear{width:56px;height:56px;font-size:26px;border-width:3px}}
+.lheard{text-align:center;color:#6b6476;font-weight:700;min-height:1.3em;margin-top:8px}
+/* pick screen */
+.lpacks{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.lpack{font:inherit;cursor:pointer;border:4px solid var(--ink);background:#fff;color:var(--ink);border-radius:18px;padding:12px 8px;display:flex;flex-direction:column;align-items:center;gap:4px}
+.lpack span{font-size:52px;line-height:1}
+.lpack b{font-family:var(--display);font-style:italic;font-weight:400;font-size:22px}
+.lpack[aria-pressed="true"]{background:var(--sun);box-shadow:0 5px 0 var(--ink);transform:translateY(-3px)}
+.grown{font-size:13px;color:#6b6476;margin:0}
+.stars{font-size:clamp(44px,10vw,64px);letter-spacing:.08em;text-align:center;line-height:1}
+.stars i{font-style:normal;display:inline-block;animation:zoomIn .5s both}
+.stars i:nth-child(2){animation-delay:.18s}.stars i:nth-child(3){animation-delay:.36s}
+.stars i.off{filter:grayscale(1);opacity:.3}
+.readlist{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.readlist span{background:#fff4e2;border:2px solid var(--ink);border-radius:10px;padding:4px 10px;font-family:var(--read);font-weight:700;font-size:18px}
+.fmk{display:block;text-align:center;font-weight:700;color:var(--ink)}
+</style>
+</head>
+<body>
+<header class="nav gut">
+  <div class="inner">
+    <a class="logo" href="index.html">READ<span>RASH</span></a>
+    <nav class="links" aria-label="Main">
+      <a href="play.html">Story races</a>
+      <a href="gp.html">Rash GP</a>
+      <a href="garage.html">Garage</a>
+    </nav>
+  </div>
+</header>
+
+<main class="gut">
+<div class="wrap">
+  <div class="bar">
+    <div class="left">
+      <span class="chip"><span class="dot" id="micDot"></span><span id="modeTxt">Voice</span></span>
+      <span class="chip" id="raceChip">Little riders</span>
+    </div>
+    <div class="left">
+      <button class="chip" id="sndBtn" aria-pressed="true">Sound on</button>
+      <button class="chip exit" id="quitBtn" hidden>✕ Stop</button>
+    </div>
+  </div>
+  <div class="stage">
+    <canvas id="road" aria-label="Your bike on the road"></canvas>
+    <div class="pop" id="pop"></div>
+  </div>
+  <div class="card" style="margin-top:14px">
+    <div class="lcard" id="lcard">
+      <div class="lpic" id="lpic" aria-hidden="true">🐶</div>
+      <div class="lword wait" id="lword" aria-live="polite">Get ready!</div>
+      <button class="hear" id="hearBtn" aria-label="Hear the word" disabled>🔊</button>
+    </div>
+    <div class="dots" id="dots" aria-hidden="true"></div>
+    <div class="lheard" id="heard"></div>
+  </div>
+</div>
+</main>
+
+<!-- pick -->
+<div class="overlay" id="pickScreen">
+  <div class="panel">
+    <a class="x" href="index.html" aria-label="Close and go home">✕</a>
+    <div>
+      <p class="kicker" style="color:#b14a12">Ages 4 to 6</p>
+      <h2 style="margin-top:6px">Little <span>riders</span></h2>
+    </div>
+    <p style="margin:0;font-size:18px"><b>See the picture. Read the word. ZOOM!</b> Every word you read takes your bike further. No clock and no losing.</p>
+    <div class="lpacks" id="packPick"></div>
+    <p class="grown">For grown-ups: sit with them for the first ride. The 🔊 button says the word, and after two tries the game says it too.</p>
+    <button class="btn" id="rideBtn">Let's ride!</button>
+  </div>
+</div>
+
+<!-- no voice here -->
+<div class="overlay" id="gateScreen" hidden>
+  <div class="panel">
+    <a class="x" href="index.html" aria-label="Close and go home">✕</a>
+    <h2>Riding needs your <span>voice.</span></h2>
+    <p id="gateMsg">This browser can't listen. Open ReadRash in Chrome or Edge, or on an iPad or iPhone in Safari, allow the microphone, and you're riding.</p>
+    <div class="row"><button class="btn" id="demoBtn">Watch a ride</button><button class="btn ghost" id="gateBack">Back</button></div>
+  </div>
+</div>
+
+<!-- mic check -->
+<div class="overlay" id="micScreen" hidden>
+  <div class="panel" style="align-items:center;text-align:center">
+    <a class="x" href="index.html" aria-label="Close and go home">✕</a>
+    <p class="kicker" style="color:#b14a12" id="micStep">Little riders</p>
+    <div class="big-say">Say <span>GO!</span></div>
+    <div class="mic" id="micState"><i></i><span id="micLabel">Starting microphone…</span></div>
+    <div class="heardbox" id="micHeard"></div>
+    <p class="err" id="micErr" hidden></p>
+    <button class="btn sm" id="micFix" hidden>Restart mic</button>
+    <button class="linkbtn" id="micBack">Back</button>
+  </div>
+</div>
+
+<!-- finish -->
+<div class="overlay" id="endScreen" hidden>
+  <div class="panel" style="text-align:center">
+    <a class="x" href="index.html" aria-label="Close and go home">✕</a>
+    <div class="stars" id="stars"></div>
+    <h2 id="endTitle">You <span>did it!</span></h2>
+    <p id="endLine" style="margin:0;font-size:18px"></p>
+    <div class="readlist" id="readList"></div>
+    <div class="row" style="justify-content:center">
+      <button class="btn" id="againBtn">Ride again</button>
+      <button class="btn ghost" id="setupBtn">New pictures</button>
+    </div>
+    <a class="linkbtn" href="play.html" id="bigRace">Ready for a big race? Try a story race →</a>
+    <a class="fmk" id="fmkLove" href="https://formykid.org/#pick-readrash" target="_blank" rel="noopener" hidden>❤️ Love ReadRash? Give it a heart on For my kid</a>
+  </div>
+</div>
+
+<script src="assets/game.js?v=20261230a"></script>
+<script>
+(() => {
+const RR = window.ReadRash, $ = id => document.getElementById(id);
+const show = id => ["pickScreen","gateScreen","micScreen","endScreen"].forEach(s => $(s).hidden = s !== id);
+let pack = RR.Store.get("littlePack", "animals"); if (!RR.LITTLE[pack]) pack = "animals";
+let demo = false, said = -1, lastIdx = -1, lastFails = 0;
+
+const ctl = RR.create({ canvas: $("road"), mode: "redline", little: true, league: "little", pack, fill: true, ui: { pop: $("pop") } });
+RR.bindMic({ dot: $("micDot"), state: $("micState"), label: $("micLabel"), err: $("micErr"), fix: $("micFix"), chip: $("modeTxt"), isDemo: () => demo });
+RR.Voice.warm();
+$("sndBtn").onclick = () => { RR.Sound.setOn(!RR.Sound.on); $("sndBtn").textContent = RR.Sound.on ? "Sound on" : "Sound off"; $("sndBtn").setAttribute("aria-pressed", RR.Sound.on); };
+
+/* hear it: the game says the word. What the mic hears while it talks doesn't count. */
+const TTS = window.speechSynthesis;
+function sayWord(w){ if (!TTS || !w) return; try { TTS.cancel(); const u = new SpeechSynthesisUtterance(w); u.rate = .8; u.pitch = 1.1; u.lang = "en-IN";
+  ctl.mute(2200); u.onend = () => ctl.mute(500); TTS.speak(u); } catch (e) {} }
+$("hearBtn").onclick = () => { const s = ctl.rlInfo(); sayWord(s.word); RR.ev && RR.ev("little_hear"); };
+if (!TTS) $("hearBtn").hidden = true;
+
+/* pick */
+$("packPick").innerHTML = Object.entries(RR.LITTLE).map(([k, p]) => `<button class="lpack" data-p="${k}"><span>${p.pic}</span><b>${p.name}</b></button>`).join("");
+function renderPick(){ $("packPick").querySelectorAll(".lpack").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.p === pack))); }
+$("packPick").querySelectorAll(".lpack").forEach(b => b.onclick = () => { pack = b.dataset.p; RR.Store.set("littlePack", pack); renderPick(); prepare(); });
+function prepare(){ ctl.loadRL(pack, "little"); lastIdx = -1; said = -1; paintCard(true); $("raceChip").textContent = "Little riders · " + RR.LITTLE[pack].name; }
+$("rideBtn").onclick = () => { RR.Sound.wake(); if (!RR.Voice.ok) { show("gateScreen"); return; } demo = false; startMic(); };
+$("gateBack").onclick = () => show("pickScreen");
+$("demoBtn").onclick = () => { RR.Sound.wake(); demo = true; $("modeTxt").textContent = "Demo"; prepare(); ctl.setAutopilot(true); show(null); $("quitBtn").hidden = false; ctl.countdown(); };
+
+/* mic check: just "go" */
+const GO = new Set(["go","goes","gone","goal","gold","ko","goh","gooo","goo","lets","letsgo","start","ride","race"]);
+let micStage = "off", hintT = 0;
+function startMic(){ ctl.setAutopilot(false); prepare(); show("micScreen"); $("micStep").textContent = "Little riders · " + RR.LITTLE[pack].name;
+  $("micHeard").textContent = "Then read each word when you see it."; micStage = "go"; clearTimeout(hintT);
+  hintT = setTimeout(() => { if (micStage === "go") $("micHeard").textContent = "Can't hear you yet. Say it a bit louder: GO!"; }, 7000);
+  RR.Voice.start(micHandler); }
+function micHandler(e){ if (e.reset) return; let txt = ""; for (let r = e.resultIndex; r < e.results.length; r++) txt += " " + e.results[r][0].transcript; txt = txt.trim(); if (!txt) return;
+  $("micHeard").textContent = "Heard: " + (e.shown || txt); const toks = txt.split(/\s+/).map(RR.norm).filter(Boolean);
+  if (micStage === "go" && (toks.join("").includes("letsgo") || toks.some(t => GO.has(t) || (t.length <= 4 && "gk".includes(t[0]) && RR.sim(t, "go") >= .5)))) {
+    clearTimeout(hintT); RR.Sound.tone(880, .12, "square", .05); micStage = "off"; show(null); $("quitBtn").hidden = false; ctl.listen(); ctl.countdown(); } }
+$("micBack").onclick = () => { RR.Voice.stop(); show("pickScreen"); renderPick(); };
+
+/* the card follows the race: picture + word, dots for how far you are */
+function paintCard(force){ const s = ctl.rlInfo();
+  if (s.idx !== lastIdx || force) { const dots = $("dots"); if (dots.children.length !== s.n) dots.innerHTML = "<i></i>".repeat(s.n);
+    [...dots.children].forEach((d, i) => d.className = i < s.idx ? "on" : i === s.idx && s.phase === "race" ? "cur" : "");
+    const racing = s.phase === "race" && s.idx < s.n;
+    $("lpic").textContent = racing ? s.pic : s.idx >= s.n && s.n ? "🏁" : RR.LITTLE[pack].pic;
+    $("lword").textContent = racing ? s.word : s.idx >= s.n && s.n ? "Yay!" : "Get ready!"; $("lword").style.setProperty("--k", racing && s.word.length > 4 ? (4.4 / s.word.length).toFixed(2) : 1); $("lword").classList.toggle("wait", !racing);
+    $("hearBtn").disabled = !racing;
+    const c = $("lcard"); c.classList.remove("zoom", "nope"); void c.offsetWidth; if (racing) c.classList.add("zoom");
+    lastIdx = s.idx; lastFails = 0; }
+  if (s.fails !== lastFails) { if (s.fails > lastFails) { const c = $("lcard"); c.classList.remove("nope"); void c.offsetWidth; c.classList.add("nope");
+      if (s.fails >= 2 && said !== s.idx && !demo) { said = s.idx; setTimeout(() => sayWord(s.word), 450); } }
+    lastFails = s.fails; } }
+setInterval(() => paintCard(false), 80);
+ctl.on("go", () => paintCard(true));
+
+/* finish: always a win */
+ctl.on("finish", res => { RR.Voice.stop(); $("quitBtn").hidden = true; if (res.stopped) { ctl.setAutopilot(false); demo = false; $("modeTxt").textContent = "Voice"; prepare(); show("pickScreen"); renderPick(); return; }
+  setTimeout(() => {
+    const tries = res.attempts - res.correct, n = tries <= 2 ? 3 : tries <= 6 ? 2 : 1;
+    $("stars").innerHTML = [0, 1, 2].map(i => `<i class="${i < n ? "" : "off"}">⭐</i>`).join("");
+    $("endTitle").innerHTML = n === 3 ? "Super <span>reader!</span>" : "You <span>did it!</span>";
+    $("endLine").textContent = `You read ${res.correct} words${demo ? " (demo ride)" : ""}!`;
+    const m = new Map(RR.LITTLE[res.pack].words); $("readList").innerHTML = [...new Set(ctl.rlWords())].map(w => `<span>${m.get(w) || ""} ${RR.esc(w)}</span>`).join("");
+    $("fmkLove").hidden = !RR.Store.get("fmk", false);
+    [523, 659, 784, 1046, 1318].forEach((f, i) => setTimeout(() => RR.Sound.tone(f, .16, "triangle", .06), 300 + i * 120));
+    show("endScreen"); if (!demo) RR.ev && RR.ev("little_done"); }, 1200);
+});
+$("againBtn").onclick = () => { if (demo) { $("demoBtn").click(); return; } startMic(); };
+$("setupBtn").onclick = () => { demo = false; $("modeTxt").textContent = "Voice"; ctl.setAutopilot(false); prepare(); show("pickScreen"); renderPick(); };
+$("quitBtn").onclick = () => { RR.Voice.stop(); ctl.finish(); };
+
+show("pickScreen"); renderPick(); prepare(); RR.ev && RR.ev("visit_little");
+window.__rr = ctl;
+})();
+</script>
+</body>
+</html>

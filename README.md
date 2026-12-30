@@ -82,3 +82,13 @@ Then open readrash.com/stats.html and type that key. For page views, add readras
 ## Fair play (watch-only)
 Every finished race sends two numbers the server checks: how many words arrived while the speech service had heard no one speak, and how fast each Rash GP sign was answered after it opened. Only things a voice physically can't do are flagged (most words with no speech heard; most signs answered in under 0.12s). Fast, steady or perfect readers are never flagged.
 Flags appear on /stats.html and change nothing for players or boards (`ENFORCE = false` in `functions/_lib/rr.js`). If a real reader is ever flagged, tap "Real reader" and loosen the rule before ever turning `ENFORCE` on.
+
+## Dec 2026: Little riders, Daily Ride, Rescue Run, Fast voice everywhere
+- **Fast voice by default (auto):** each race uses the on-device recogniser once its model is ready, Chrome's voice while it downloads in the background, and Fast voice straight away where Chrome has no speech service (iPhone, Firefox). The download is skipped on Save-Data/2G and on phones under 2 GB; if the model fails to finish loading twice in a row, that device stays on Chrome's voice. The toggle switches it off per device (`rr.fastVoice`).
+- **Quick start:** the homepage's Race now opens `gp.html?go=1`: one level row and a Start button (new riders start at Rookie, 2 laps). More settings opens the full setup.
+- **Little riders** (`little.html`, ages 4 to 6): picture words one at a time, 12 per ride; each word zooms the bike one stretch, no clock, no losing, a 🔊 hear-it button and the word said aloud after two tries (the mic ignores the game's own voice). Not posted to any board.
+- **Daily Ride** (`redline.html?daily=1`): the pack and word order come from the date (India time), so everyone reads the same words; posts to the `daily` Redline board, which only ever shows today. Leaderboard tab: 🗓️ Daily Ride.
+- **Rescue Run** (`redline.html?rescue=1`): every word a rider stumbles on in any race is kept on the device (`rr.tricky`, up to 40); a Rescue Run rides them, and two clean reads in one run rescue a word. Not posted.
+- **New Redline packs:** Dinosaurs, Sea, Build (server list in `functions/_lib/rr.js`).
+- End screens link to the Rescue Run and today's Daily Ride; riders who arrived from formykid.org also get a link to heart ReadRash there.
+- New event keys: visit_little, little_done, little_hear, from_fmk, ride_now, visit_daily, daily_done, rescue_run.

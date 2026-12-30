@@ -20,8 +20,8 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="stylesheet" href="assets/site.css?v=20261026a">
-<link rel="stylesheet" href="assets/game.css?v=20261026a">
+<link rel="stylesheet" href="assets/site.css?v=20261230a">
+<link rel="stylesheet" href="assets/game.css?v=20261230a">
 <style>
 /* Layout: race view → big dial + the rolling words; every step before and after is a panel over the paused strip */
 .rldash{display:grid;grid-template-columns:250px 1fr;gap:14px;align-items:stretch}
@@ -140,6 +140,8 @@
       </div>
     </div>
     <div id="linkInfo" hidden></div>
+    <div id="dayBoard" hidden></div>
+    <div class="row" id="moreRides" style="gap:8px"></div>
     <p class="pb" id="pbTxt"></p>
     <p class="pb" id="voiceNote" hidden></p>
     <div class="extras">
@@ -201,6 +203,7 @@
       <div class="stat"><b id="sRead">0</b><small>Words read</small></div>
     </div>
     <div id="practiceWrap"><p style="font-weight:700;margin-bottom:8px">Words to practise</p><div class="practice" id="practice"></div></div>
+    <div class="nudge" id="nudge" hidden></div>
     <div class="rpbox" id="rpBox" hidden></div>
     <div class="post" id="postBox">
       <span class="nm" id="postName"></span>
@@ -215,18 +218,25 @@
   </div>
 </div>
 
-<script src="assets/game.js?v=20261026a"></script>
-<script src="assets/board.js?v=20261026a"></script>
+<script src="assets/game.js?v=20261230a"></script>
+<script src="assets/board.js?v=20261230a"></script>
 <script>
 (() => {
 const RR = window.ReadRash, $ = id => document.getElementById(id);
 const show = id => ["pickScreen","gateScreen","micScreen","endScreen"].forEach(s => $(s).hidden = s !== id);
 const fmt = ms => (ms / 1000).toFixed(1) + "s";
-let league = RR.Store.get("league", "pro"); if (!RR.LEAGUES[league]) league = "pro";
+let league = RR.Store.get("league", "pro"); if (!RR.LEAGUES[league] || league === "little") league = "pro";
 let pack = RR.Store.get("rlPack", "animals"); if (!RR.PACKS[pack]) pack = "animals";
 let demo = false, lastRes = null, exiting = false, posted = false, chal = null;
 const CODE = (new URLSearchParams(location.search).get("r") || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 12);
 let made = null, isMaker = false;
+/* Daily Ride (?daily=1): today's pack and word order, the same for everyone, with today's board.
+   Rescue Run (?rescue=1): your own tricky words from earlier races, read until they're easy. */
+const Q = new URLSearchParams(location.search), DAILY = Q.get("daily") === "1" && !CODE, RESCUE = Q.get("rescue") === "1" && !CODE && !DAILY;
+const DAY = RR.dayKey(), dayTxt = new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" });
+let tricky = RESCUE ? RR.Missed.words() : [];
+if (DAILY) pack = RR.dailyPack(DAY);
+const packName = () => RESCUE ? "Rescue Run" : DAILY ? `Daily Ride · ${RR.PACKS[pack].name}` : RR.PACKS[pack].name;
 
 const ctl = RR.create({ canvas: $("road"), mode: "redline", league, pack, fill: true,
   ui: { heard: $("heard"), pop: $("pop"), timeChip: $("timeChip"), wpmChip: $("wpmChip"), ticker: $("ticker"), dial: $("dial") } });
@@ -236,11 +246,11 @@ RR.bindMic({ dot: $("micDot"), state: $("micState"), label: $("micLabel"), err: 
 function setModeChip(){ $("modeTxt").parentElement.classList.toggle("demo-chip", demo); $("modeTxt").textContent = demo ? "Demo run" : "Voice"; }
 
 /* your best run on each pack + level rides beside you as a ghost (kept on this device) */
-const pbKey = () => `rlpb2.${pack}.${league}`;
+const pbKey = () => DAILY ? `rlpb2.daily${DAY}.${league}` : `rlpb2.${pack}.${league}`;
 const myPB = () => { const p = RR.Store.get(pbKey(), null); return p && p.ms && Array.isArray(p.trace) ? p : null; };
-function ghostNow(){ if (made) return isMaker ? null : made.ghost ? { name: made.maker, ms: made.maker_ms, trace: made.ghost.track } : null; const p = myPB(); return p ? { name: "Your best", ms: p.ms, trace: p.trace } : null; }
-function prepare(){ ctl.loadRL(pack, league, made ? made.redline.seed : undefined, ghostNow()); label(); }
-function label(){ const P = RR.PACKS[pack]; $("raceChip").textContent = `Redline · ${P.name} · ${RR.LEAGUES[league].name}`; $("tkPack").innerHTML = `<b>${P.name}</b> · ${RR.LEAGUES[league].name}`; }
+function ghostNow(){ if (RESCUE) return null; if (made) return isMaker ? null : made.ghost ? { name: made.maker, ms: made.maker_ms, trace: made.ghost.track } : null; const p = myPB(); return p ? { name: "Your best", ms: p.ms, trace: p.trace } : null; }
+function prepare(){ ctl.loadRL(pack, league, made ? made.redline.seed : DAILY ? "d" + DAY : undefined, ghostNow(), RESCUE ? tricky : undefined); label(); }
+function label(){ const n = packName(); $("raceChip").textContent = `Redline · ${n}${RESCUE ? "" : " · " + RR.LEAGUES[league].name}`; $("tkPack").innerHTML = `<b>${RR.esc(n)}</b>${RESCUE ? "" : " · " + RR.LEAGUES[league].name}`; }
 
 /* ---- pick screen ---- */
 $("packPick").innerHTML = Object.entries(RR.PACKS).map(([k, p]) => `<button class="pack" data-p="${k}"><b>${p.name}</b><small>${p.rookie.slice(0, 3).join(" · ")}…</small></button>`).join("");
@@ -248,8 +258,21 @@ function renderPick(){
   $("packPick").querySelectorAll(".pack").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.p === pack)));
   $("lgPick").querySelectorAll(".choice").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.lg === league)));
   $("whoName").textContent = RR.nickname();
-  const pb = myPB(); $("pbTxt").innerHTML = made ? "" : pb ? `Your best on ${RR.PACKS[pack].name} · ${RR.LEAGUES[league].name}: <b>${fmt(pb.ms)}</b>. Your ghost rides beside you.` : "Your first run sets your best. After that, your ghost rides beside you.";
+  const pb = myPB(); $("pbTxt").innerHTML = made || RESCUE ? "" : pb ? `Your best ${DAILY ? "today" : `on ${RR.PACKS[pack].name}`} · ${RR.LEAGUES[league].name}: <b>${fmt(pb.ms)}</b>. Your ghost rides beside you.` : DAILY ? "Your first ride today sets your time. Ride again to beat it." : "Your first run sets your best. After that, your ghost rides beside you.";
+  if (DAILY) dayBoard();
+  // the other rides, from the normal pick screen
+  const n = RR.Missed.words().length, mr = [];
+  if (!DAILY && !made) mr.push(`<a class="btn sm ghost" href="redline.html?daily=1">🗓️ Today's Daily Ride</a>`);
+  if (!RESCUE && !made && n >= 4) mr.push(`<a class="btn sm ghost" href="redline.html?rescue=1">🛟 Rescue Run: your ${n} tricky words</a>`);
+  if (DAILY || RESCUE) mr.push(`<a class="btn sm ghost" href="redline.html">All packs</a>`);
+  $("moreRides").innerHTML = mr.join(""); $("moreRides").hidden = !mr.length;
 }
+let dbKey = "";
+async function dayBoard(){ const k = league; if (dbKey === k) return; dbKey = k; const el = $("dayBoard"); el.hidden = false; el.innerHTML = `<p class="note" style="margin:0;color:#6b6476">Loading today's board…</p>`;
+  try { const r = await fetch(`/api/redline?pack=daily&league=${league}&period=today&limit=5`); const j = await r.json(); if (dbKey !== k) return; const rows = j.rows || [], me = RR.nickname();
+    el.innerHTML = rows.length ? `<p class="lab" style="margin:0 0 8px">Today's board · ${RR.LEAGUES[league].name}</p><div class="podium">${rows.map((x, i) => `<div class="${x.name === me ? "me" : ""}"><b>${i + 1}. ${RR.esc(x.name)}</b><span>${fmt(x.time_ms)}</span></div>`).join("")}</div>`
+      : `<p class="note" style="margin:0;color:#6b6476">Nobody has ridden today's ${RR.LEAGUES[league].name} Daily Ride yet. Be first!</p>`;
+  } catch (e) { el.innerHTML = ""; el.hidden = true; } }
 $("packPick").querySelectorAll(".pack").forEach(b => b.onclick = () => { pack = b.dataset.p; RR.Store.set("rlPack", pack); renderPick(); prepare(); });
 $("lgPick").querySelectorAll(".choice").forEach(b => b.onclick = () => { league = b.dataset.lg; RR.Store.set("league", league); renderPick(); prepare(); });
 $("reroll").onclick = () => { RR.Store.set("name", RR.randomName()); renderPick(); };
@@ -314,25 +337,31 @@ function showResults(res){
   if (!res.stopped && !made && g) { $("duelTxt").hidden = false; const d = Math.abs(res.timeMs - g.ms) / 1000; $("duelTxt").textContent = res.timeMs < g.ms ? `${d.toFixed(1)}s faster than your best!` : `${d.toFixed(1)}s off your best of ${fmt(g.ms)}.`; }
   $("launchTxt").textContent = res.stopped ? "" : res.launch === "perfect" ? "🚦 Perfect launch: first word on the green." : res.launch === "good" ? "🚦 Good launch. Say the first word right on green for a perfect one." : "🚦 Tip: say the first word the moment the light goes green.";
   $("sTime").textContent = fmt(res.timeMs); $("sTop").textContent = res.top; $("sWpm").textContent = res.wpm; $("sRead").textContent = res.correct;
-  $("practice").innerHTML = ""; res.trouble.forEach(m => { const s = document.createElement("span"); s.textContent = m; $("practice").appendChild(s); }); $("practiceWrap").hidden = !res.trouble.length || demo;
+  RR.endNudge($("nudge"), { rescue: !RESCUE, daily: !DAILY }); $("practice").innerHTML = ""; res.trouble.forEach(m => { const s = document.createElement("span"); s.textContent = m; $("practice").appendChild(s); }); $("practiceWrap").hidden = !res.trouble.length || demo;
   $("cardBtn").hidden = demo || res.stopped; $("cardBtn").textContent = "Share picture";
-  const canPost = !demo && !res.stopped; $("rpBox").hidden = true; $("postBox").hidden = !canPost; $("postName").textContent = RR.nickname(); $("postBtn").disabled = true; $("postBtn").textContent = "Posting…"; posted = false;
-  $("postMsg").textContent = `${fmt(res.timeMs)} · posting to the ${RR.PACKS[res.pack].name} ${RR.LEAGUES[res.league].name} board…`;
+  const canPost = !demo && !res.stopped && !RESCUE; $("rpBox").hidden = true; $("postBox").hidden = !canPost; $("postName").textContent = RR.nickname(); $("postBtn").disabled = true; $("postBtn").textContent = "Posting…"; posted = false;
+  $("postMsg").textContent = `${fmt(res.timeMs)} · posting to ${DAILY ? `today's ${RR.LEAGUES[res.league].name} Daily Ride board` : `the ${RR.PACKS[res.pack].name} ${RR.LEAGUES[res.league].name} board`}…`;
+  if (DAILY && !demo && !res.stopped) { const days = RR.Store.get("dailyDays", []); if (!days.includes(DAY)) { days.push(DAY); RR.Store.set("dailyDays", days.slice(-400)); RR.ev("daily_done"); }
+    $("launchTxt").textContent += ` 🗓️ Daily Rides you've done: ${days.length}. New words tomorrow!`; }
+  if (RESCUE && !demo && !res.stopped) { const before = RR.Missed.words().length; RR.Missed.rescue(res.read); RR.ev("rescue_run"); const left = RR.Missed.words().length, saved = before - left;
+    $("endTitle").innerHTML = saved ? `<span>${saved}</span> word${saved === 1 ? "" : "s"} rescued!` : "Keep <span>going!</span>";
+    $("launchTxt").textContent = `🛟 Read a tricky word right twice in a Rescue Run and it's off your list. ${left ? `${left} still to rescue.` : "Your list is empty: every word rescued!"}`; tricky = RR.Missed.words(); }
   $("setupBtn").textContent = made ? "Pick a pack" : "Change pack";
   show("endScreen"); X.showClip();
   if (canPost && !RR.IN_VIEWER) postRun();
+  if (RESCUE) $("setupBtn").textContent = "All packs";
 }
 $("postReroll").onclick = () => { RR.Store.set("name", RR.randomName()); $("postName").textContent = RR.nickname(); };
 async function postRun(){
   const res = lastRes; if (!res) return; if (posted) { location.href = made ? "garage.html" : "leaderboard.html#redline"; return; }
   $("postBtn").disabled = true; $("postBtn").textContent = "Posting…";
-  const body = { key: RR.Rider.key(), name: RR.nickname(), chk: res.chk, pack: res.pack, league: res.league, timeMs: res.timeMs, top: res.top, correct: res.correct, missed: res.missed, attempts: res.attempts, trace: res.trace, missedWords: res.trouble };
+  const body = { key: RR.Rider.key(), name: RR.nickname(), chk: res.chk, pack: DAILY && !made ? "daily" : res.pack, league: res.league, timeMs: res.timeMs, top: res.top, correct: res.correct, missed: res.missed, attempts: res.attempts, trace: res.trace, missedWords: res.trouble };
   try { const r = await fetch(made ? `/api/races/${made.code}/runs` : "/api/redline", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || "Couldn't post. Tap Try again.");
     posted = true; $("postBtn").disabled = false; $("postBtn").textContent = made ? "Your Garage" : "See the board";
     RR.rpPanel($("rpBox"), j.rp, j.rider); if (j.rider) RR.Store.set("rpCache", { rp: j.rider.rp, level: j.rider.level });
     if (made) madeResult(j);
-    else { $("postMsg").textContent = `Posted ✓ You're #${j.rank} today on the ${RR.PACKS[res.pack].name} ${RR.LEAGUES[res.league].name} board.`; $("chalBtn").hidden = false; $("chalBtn").disabled = false; $("chalBtn").textContent = "Challenge a friend to beat this"; }
+    else { $("postMsg").textContent = DAILY ? `Posted ✓ You're #${j.rank} on today's ${RR.LEAGUES[res.league].name} Daily Ride.` : `Posted ✓ You're #${j.rank} today on the ${RR.PACKS[res.pack].name} ${RR.LEAGUES[res.league].name} board.`; dbKey = ""; $("chalBtn").hidden = false; $("chalBtn").disabled = false; $("chalBtn").textContent = "Challenge a friend to beat this"; }
   } catch (e) { $("postBtn").disabled = false; $("postBtn").textContent = "Try again"; $("postMsg").textContent = e.message; }
 }
 $("postBtn").onclick = postRun;
@@ -396,10 +425,16 @@ async function openMade(){
   prepare(); renderPick();
 }
 $("againBtn").onclick = () => { if (demo) { $("demoBtn").click(); return; } startMic(); };
-$("setupBtn").onclick = () => { if (made) { location.href = "redline.html"; return; } demo = false; setModeChip(); ctl.setAutopilot(false); prepare(); show("pickScreen"); renderPick(); };
+$("setupBtn").onclick = () => { if (made || RESCUE) { location.href = "redline.html"; return; } demo = false; setModeChip(); ctl.setAutopilot(false); prepare(); show("pickScreen"); renderPick(); };
 $("quitBtn").onclick = () => { exiting = true; RR.Voice.stop(); ctl.finish(); };
 
 setModeChip(); show("pickScreen");
+if (DAILY || RESCUE) { $("packPick").hidden = true; $("packPick").previousElementSibling.hidden = true; }
+if (DAILY) { $("pickKick").textContent = `Daily Ride · ${dayTxt}`; $("pickTitle").innerHTML = "Daily <span>Ride</span>"; $("pickLede").innerHTML = `Today's pack is <b>${RR.PACKS[pack].name}</b>. Everyone gets the same words in the same order today, so it's a fair race. New words every day at midnight.`; RR.ev("visit_daily"); }
+if (RESCUE) { $("pickKick").textContent = "Rescue Run · your tricky words"; $("pickTitle").innerHTML = "Rescue <span>Run</span>";
+  $("lgPick").hidden = true; $("lgPick").previousElementSibling.hidden = true;
+  if (tricky.length >= 4) $("pickLede").innerHTML = `These are words you stumbled on in your races: <b>${tricky.slice(0, 12).map(RR.esc).join(", ")}${tricky.length > 12 ? "…" : ""}</b>. They roll past again and again. Read each one right twice and it's rescued.`;
+  else { $("pickLede").innerHTML = "No tricky words yet! Every word you stumble on in a race lands here, so you can ride it until it's easy. Go race, then come back."; $("rideBtn").hidden = true; } }
 if (CODE) openMade(); else { renderPick(); prepare(); RR.ev("visit_redline"); }
 window.__rr = ctl;
 })();

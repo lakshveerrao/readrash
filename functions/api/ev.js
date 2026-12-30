@@ -1,6 +1,6 @@
 // Count a growth moment for today (link opened, shared, challenge made). Only known keys; no personal data.
 import { json, dayOf } from "../_lib/rr.js";
-const KEYS = new Set(["open_link", "share_link", "share_copy", "share_whatsapp", "share_image", "challenge_gp", "challenge_rl", "rematch", "visit_redline", "save_video", "share_video", "visit_home", "visit_gp", "visit_make"]);
+const KEYS = new Set(["open_link", "share_link", "share_copy", "share_whatsapp", "share_image", "challenge_gp", "challenge_rl", "rematch", "visit_redline", "save_video", "share_video", "visit_home", "visit_gp", "visit_make", "visit_little", "little_done", "little_hear", "from_fmk", "ride_now", "visit_daily", "daily_done", "rescue_run"]);
 export async function onRequestPost({ request, env }) {
   let b; try { b = await request.json(); } catch { b = null; } if (!b || typeof b !== "object" || Array.isArray(b)) return json({ ok: false }, 400);
   if (!KEYS.has(b && b.k)) return json({ ok: false }, 400);

@@ -21,7 +21,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="stylesheet" href="assets/site.css?v=20261026a">
+<link rel="stylesheet" href="assets/site.css?v=20261230a">
 <style>
 /* Layout: title band, league + period switches, one wide table */
 .top{padding-block:48px 24px;display:flex;flex-direction:column;gap:12px}
@@ -127,8 +127,8 @@
 <footer class="foot gut">
   <div class="inner"><span class="logo" style="font-size:22px">READ<span>RASH</span></span><span>Read fast. Ride rash. © 2026 ReadRash · <a href="about.html">Parents &amp; privacy</a></span></div>
 </footer>
-<script src="assets/game.js?v=20261026a"></script>
-<script src="assets/board.js?v=20261026a"></script>
+<script src="assets/game.js?v=20261230a"></script>
+<script src="assets/board.js?v=20261230a"></script>
 <script>
 (() => {
 const $ = id => document.getElementById(id), RR = window.ReadRash;
@@ -144,16 +144,17 @@ const mountGP = () => gpB.r || (gpB.r = Board.mountGP({ body: $("gpBody"), note:
 
 /* Redline board: pack + level + period */
 const rl = { pack: (RR && RR.Store.get("rlPack", "animals")) || "animals", lg: lg0, p: "today", on: false };
-$("rPk").innerHTML = Object.entries(RR.PACKS).map(([k, v]) => `<button class="tab" role="tab" data-k="${k}">${v.name}</button>`).join("");
+const RLP = { daily: { name: "🗓️ Daily Ride" }, ...RR.PACKS }; if (/[?&]daily=1/.test(location.search) || location.hash === "#daily") rl.pack = "daily";
+$("rPk").innerHTML = Object.entries(RLP).map(([k, v]) => `<button class="tab" role="tab" data-k="${k}">${v.name}</button>`).join("");
 async function rlRender(){
   sel("rPk","k",rl.pack); sel("rLg","lg",rl.lg); sel("rP","p",rl.p); const body = $("rlBody"), fmt = ms => (ms / 1000).toFixed(1) + "s", me = RR.Store.get("name", null), PN = { today: "today", week: "this week", all: "yet" };
   body.innerHTML = `<tr><td colspan="4" class="note">Loading…</td></tr>`;
   let rows = [], used = rl.p;
   try { const get = async p => { const r = await fetch(`/api/redline?pack=${rl.pack}&league=${rl.lg}&period=${p}&limit=50`); if (!r.ok) throw 0; return (await r.json()).rows || []; };
-    rows = await get(rl.p); if (!rows.length) for (const p of (rl.p === "today" ? ["week", "all"] : rl.p === "week" ? ["all"] : [])) { rows = await get(p); if (rows.length) { used = p; break; } } }
+    rows = await get(rl.p); if (!rows.length && rl.pack !== "daily") for (const p of (rl.p === "today" ? ["week", "all"] : rl.p === "week" ? ["all"] : [])) { rows = await get(p); if (rows.length) { used = p; break; } } }
   catch (e) { body.innerHTML = `<tr><td colspan="4" class="note">Couldn't load the board. Try again in a moment.</td></tr>`; return; }
   body.innerHTML = rows.length ? rows.map((r, i) => `<tr class="${me && r.name === me ? "me" : ""}"><td class="rk">${i + 1}</td><td class="nm">${RR.esc(r.name)}</td><td class="r sc">${fmt(r.time_ms)}</td><td class="r">${r.top_kmh}</td></tr>`).join("")
-    : `<tr><td colspan="4" class="note">No ${RR.PACKS[rl.pack].name} runs yet. <a href="redline.html" style="color:var(--sun)">Be the first</a>.</td></tr>`;
+    : `<tr><td colspan="4" class="note">No ${RLP[rl.pack].name} runs ${rl.pack === "daily" ? "today" : "yet"}. <a href="redline.html${rl.pack === "daily" ? "?daily=1" : ""}" style="color:var(--sun)">Be the first</a>.</td></tr>`;
   $("rlNote").textContent = rows.length ? (used !== rl.p ? `Nobody has run ${PN[rl.p]} yet, so this shows ${used === "week" ? "this week" : "all time"}. ` : "") + "Lower time is better." : "";
 }
 tabs("rPk").forEach(t => t.onclick = () => { rl.pack = t.dataset.k; rlRender(); });
@@ -163,7 +164,7 @@ tabs("rP").forEach(t => t.onclick = () => { rl.p = t.dataset.p; rlRender(); });
 /* switch between the boards (#gp, #redline, #story) */
 function mode(m){ sel("modeTabs","m",m); $("storyBoard").hidden = m !== "story"; $("gpBoard").hidden = m !== "gp"; $("rlBoard").hidden = m !== "redline"; if (m === "gp") mountGP(); if (m === "redline" && !rl.on) { rl.on = true; rlRender(); } }
 tabs("modeTabs").forEach(t => t.onclick = () => mode(t.dataset.m));
-mode(location.hash === "#story" ? "story" : location.hash === "#redline" ? "redline" : "gp");
+mode(location.hash === "#story" ? "story" : location.hash === "#redline" || location.hash === "#daily" ? "redline" : "gp");
 })();
 </script>
 </body>

@@ -21,8 +21,8 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="stylesheet" href="assets/site.css?v=20261026a">
-<link rel="stylesheet" href="assets/game.css?v=20261026a">
+<link rel="stylesheet" href="assets/site.css?v=20261230a">
+<link rel="stylesheet" href="assets/game.css?v=20261230a">
 <style>
 /* Rash GP: same race view; the text card shows the three lane words of the next gantry, with what waits in each lane */
 .lanecard{display:flex;flex-direction:column;gap:10px;justify-content:center;min-height:150px}
@@ -143,6 +143,26 @@
 </main>
 
 <!-- 1. set up the race -->
+<!-- 0. quick start from the homepage: one level row and one big button; everything else is under More settings -->
+<div class="overlay" id="quickScreen" hidden>
+  <div class="panel">
+    <a class="x" href="index.html" aria-label="Close and go home">✕</a>
+    <div>
+      <p class="kicker" style="color:#b14a12">Rash GP · 12 riders</p>
+      <h2 style="margin-top:6px">Ready to <span>ride?</span></h2>
+    </div>
+    <p style="margin:0">Three words float over the road. <b>Read one out loud and your bike rides into its lane.</b> That's it. Go!</p>
+    <div class="pick" id="qLg">
+      <button class="choice" data-lg="rookie"><b>Rookie</b><small>Short words</small></button>
+      <button class="choice" data-lg="pro"><b>Pro</b><small>Longer words</small></button>
+      <button class="choice" data-lg="legend"><b>Legend</b><small>Tough words</small></button>
+    </div>
+    <button class="btn" id="qGo" style="font-size:22px">🎙️ Start racing</button>
+    <p class="note" style="margin:0;color:#6b6476">Your browser will ask to use the microphone: tap <b>Allow</b>. Your voice stays private.</p>
+    <div class="row" style="justify-content:space-between"><button class="linkbtn" id="qMore">More settings</button><a class="linkbtn" href="little.html">Ages 4 to 6? Little riders →</a></div>
+  </div>
+</div>
+
 <div class="overlay" id="pickScreen">
   <div class="panel">
     <a class="x" href="index.html" aria-label="Close and go home">✕</a>
@@ -247,6 +267,7 @@
     <div><p style="font-weight:700;margin-bottom:8px">Lap times</p><div class="splits" id="splits"></div></div>
     <div><p style="font-weight:700;margin-bottom:8px">Standings</p><div class="standings" id="standings"></div></div>
     <div id="practiceWrap"><p style="font-weight:700;margin-bottom:8px">Signs you missed</p><div class="practice" id="practice"></div></div>
+    <div class="nudge" id="nudge" hidden></div>
     <div class="readshield" id="readShield"></div>
     <div class="rpbox" id="rpBox" hidden></div>
     <div class="post" id="postBox">
@@ -263,13 +284,13 @@
   </div>
 </div>
 
-<script src="assets/game.js?v=20261026a"></script>
-<script src="assets/board.js?v=20261026a"></script>
+<script src="assets/game.js?v=20261230a"></script>
+<script src="assets/board.js?v=20261230a"></script>
 <script>
 (() => {
 const RR = window.ReadRash, $ = id => document.getElementById(id);
-const show = id => ["pickScreen","gateScreen","micScreen","endScreen","raceScreen"].forEach(s => $(s).hidden = s !== id);
-let league = RR.Store.get("league", "pro"); if (!RR.LEAGUES[league]) league = "pro";
+const show = id => ["quickScreen","pickScreen","gateScreen","micScreen","endScreen","raceScreen"].forEach(s => $(s).hidden = s !== id);
+let league = RR.Store.get("league", "pro"); if (!RR.LEAGUES[league] || league === "little") league = "pro";
 let laps = RR.Store.get("gpLaps", 3); if (![2,3,5].includes(laps)) laps = 3;
 const myRP = () => ((RR.Rider.cached() || {}).rp || 0), circOK = c => RR.CIRCUITS[c] && myRP() >= RR.CIRCUITS[c].rp;
 let circuit = RR.Store.get("circuit", "konkan"); if (!circOK(circuit)) circuit = "konkan";
@@ -352,7 +373,7 @@ function showResults(res){
     const a = document.createElement("b"); a.textContent = `${i+1}. ${r.me ? (demo ? "DEMO RIDER" : "YOU") : r.name}`;
         const t = document.createElement("span"); t.textContent = fmt(r.t); d.append(a, t); $("standings").appendChild(d); });
   $("readShield").innerHTML = `<b>Your reading → your energy</b><span>${res.acc}% of signs read right filled <em>${res.shieldBuilt}</em> energy bar${res.shieldBuilt === 1 ? "" : "s"}, which blocked <em>${res.blocks}</em> hit${res.blocks === 1 ? "" : "s"}.</span><span class="tip">${res.acc >= 90 ? "Clean reading. Keep it up!" : "Read every sign, even the short ones, to keep your energy up."}</span>`;
-  $("practice").innerHTML = ""; res.trouble.forEach(m => { const s = document.createElement("span"); s.textContent = m; $("practice").appendChild(s); }); $("practiceWrap").hidden = !res.trouble.length || demo;
+  RR.endNudge($("nudge"), {}); $("practice").innerHTML = ""; res.trouble.forEach(m => { const s = document.createElement("span"); s.textContent = m; $("practice").appendChild(s); }); $("practiceWrap").hidden = !res.trouble.length || demo;
   $("postBox").hidden = demo; $("postName").textContent = RR.nickname(); $("postBtn").disabled = true; $("postBtn").textContent = "Posting…"; posted = false;
   $("postMsg").textContent = made ? `${fmt(res.timeMs)} · posting to ${made.title}'s board…` : `${fmt(res.timeMs)} · posts to the ${RR.LEAGUES[league].name} ${laps}-lap board, and ${res.blocks} hit${res.blocks === 1 ? "" : "s"} blocked by your energy · ${res.hitsTaken} taken · ${res.crashes} crash${res.crashes === 1 ? "" : "es"}.`;
   show("endScreen"); X.showClip();
@@ -473,7 +494,14 @@ $("againBtn").onclick = async () => { if (demo) { $("demoBtn").click(); return; 
 $("setupBtn").onclick = () => { if (made) { location.href = "gp.html"; return; } demo = false; setModeChip(); ctl.setAutopilot(false); loadMine(); show("pickScreen"); renderPick(); };
 $("quitBtn").onclick = () => { exiting = true; RR.Voice.stop(); ctl.finish(); };
 
-renderPick(); label(); setModeChip(); if (CODE) openMade(); else show("pickScreen");
+/* quick start (gp.html?go=1, the homepage's Race now): a new rider starts at Rookie on a short race */
+const QUICK = /[?&]go=1/.test(location.search) && !CODE;
+if (QUICK && RR.Store.get("league", null) == null) { league = "rookie"; laps = 2; }
+function renderQuick(){ $("qLg").querySelectorAll(".choice").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.lg === league))); }
+$("qLg").querySelectorAll(".choice").forEach(b => b.onclick = () => { league = b.dataset.lg; RR.Store.set("league", league); renderQuick(); renderPick(); loadMine(); label(); });
+$("qGo").onclick = () => { RR.ev("ride_now"); $("rideBtn").click(); };
+$("qMore").onclick = () => { renderPick(); show("pickScreen"); };
+renderPick(); label(); setModeChip(); if (CODE) openMade(); else if (QUICK) { renderQuick(); loadMine(); label(); show("quickScreen"); } else show("pickScreen");
 window.__rr = ctl;
 })();
 </script>
